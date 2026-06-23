@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0f1a">
+<title>Chinese Zodiac Wheel</title>
+<style>
+  :root{
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --wood:#3fae5a; --fire:#e0483d; --earth:#c9962f; --metal:#9aa3ad; --water:#3a7bd0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;width:100%;overflow:hidden;background:#0c0f1a;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    color:#f4f6fb;
+    display:flex;flex-direction:column;align-items:center;
+    background:radial-gradient(120% 90% at 50% 18%, #1b2236 0%, #0c0f1a 60%, #06080f 100%);
+    padding:calc(var(--safe-t)) var(--safe-r) calc(var(--safe-b)) var(--safe-l);
+    -webkit-user-select:none;user-select:none;
+    touch-action:none;
+  }
+
+  /* ---- Top readout ---- */
+  #readout{
+    margin-top:18px;
+    text-align:center;
+    cursor:pointer;
+    padding:10px 22px;
+    border-radius:18px;
+    background:rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.08);
+    backdrop-filter:blur(6px);
+    transition:transform .12s ease, background .2s;
+    z-index:5;
+  }
+  #readout:active{transform:scale(.96);background:rgba(255,255,255,0.09);}
+  #ro-year{font-size:34px;font-weight:700;letter-spacing:.5px;line-height:1;}
+  #ro-name{font-size:18px;font-weight:600;margin-top:6px;opacity:.95;}
+  #ro-name .dot{opacity:.4;margin:0 7px;}
+  #ro-hint{font-size:11px;opacity:.4;margin-top:7px;letter-spacing:.4px;text-transform:uppercase;}
+
+  /* ---- Wheel area ---- */
+  #stage{
+    flex:1;width:100%;
+    display:flex;align-items:center;justify-content:center;
+    position:relative;min-height:0;
+  }
+  #wheelWrap{
+    position:relative;
+    width:min(94vw, 78vh);
+    aspect-ratio:1/1;
+    touch-action:none;
+  }
+  svg{display:block;width:100%;height:100%;overflow:visible;touch-action:none;}
+  .seg{stroke:#0c0f1a;stroke-width:1.2;}
+  .glyph{font-size:30px;text-anchor:middle;dominant-baseline:central;}
+  .elglyph{font-size:21px;text-anchor:middle;dominant-baseline:central;}
+  .ellabel{font-size:8.5px;font-weight:700;text-anchor:middle;dominant-baseline:central;
+           fill:rgba(255,255,255,.85);letter-spacing:.3px;}
+
+  /* fixed pointer at 12 o'clock */
+  #pointer{
+    position:absolute;top:-2px;left:50%;transform:translateX(-50%);
+    width:0;height:0;z-index:6;
+    border-left:15px solid transparent;border-right:15px solid transparent;
+    border-top:26px solid #ffd34e;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));
+  }
+  #pointerDot{
+    position:absolute;top:20px;left:50%;transform:translateX(-50%);
+    width:9px;height:9px;border-radius:50%;background:#ffd34e;z-index:6;
+    box-shadow:0 0 8px rgba(255,211,78,.8);
+  }
+
+  /* ---- Year picker drum ---- */
+  #picker{
+    position:fixed;inset:0;z-index:30;
+    background:rgba(6,8,15,.55);backdrop-filter:blur(4px);
+    display:none;flex-direction:column;justify-content:flex-end;
+  }
+  #picker.open{display:flex;}
+  #pickerSheet{
+    background:#171c2b;border-top-left-radius:22px;border-top-right-radius:22px;
+    padding:14px 18px calc(18px + var(--safe-b));
+    box-shadow:0 -10px 40px rgba(0,0,0,.5);
+    transform:translateY(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
+  }
+  #picker.open #pickerSheet{transform:translateY(0);}
+  #pickerHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  #pickerHead h3{font-size:16px;font-weight:600;opacity:.85;}
+  #pickerHead button{
+    background:#ffd34e;color:#1a1d27;border:none;font-weight:700;font-size:15px;
+    padding:8px 18px;border-radius:14px;
+  }
+  #pickerHead .cancel{background:transparent;color:#9aa3ad;font-weight:600;}
+  #drum{
+    position:relative;height:220px;overflow-y:scroll;
+    scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
+    mask-image:linear-gradient(to bottom,transparent,#000 28%,#000 72%,transparent);
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 28%,#000 72%,transparent);
+  }
+  #drum::-webkit-scrollbar{display:none;}
+  .drumItem{
+    height:44px;scroll-snap-align:center;
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    font-size:22px;font-weight:600;color:#6b7488;transition:color .15s,transform .15s;
+  }
+  .drumItem .mini{font-size:14px;font-weight:500;opacity:.8;}
+  .drumItem.sel{color:#fff;transform:scale(1.06);}
+  #drumBand{
+    position:absolute;left:0;right:0;top:88px;height:44px;pointer-events:none;
+    border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.04);border-radius:10px;
+  }
+</style>
+</head>
+<body>
+
+  <div id="readout">
+    <div id="ro-year">2026</div>
+    <div id="ro-name"></div>
+    <div id="ro-hint">spin the wheel · tap to pick year</div>
+  </div>
+
+  <div id="stage">
+    <div id="wheelWrap">
+      <div id="pointer"></div>
+      <div id="pointerDot"></div>
+      <svg id="wheel" viewBox="-200 -200 400 400" aria-label="Zodiac wheel">
+        <defs>
+          <radialGradient id="hubg" cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stop-color="#2a3251"/>
+            <stop offset="100%" stop-color="#10131f"/>
+          </radialGradient>
+        </defs>
+        <g id="elementGroup"></g>
+        <g id="animalGroup"></g>
+        <circle cx="0" cy="0" r="70" fill="url(#hubg)" stroke="rgba(255,255,255,.08)" stroke-width="1.5"/>
+        <circle cx="0" cy="0" r="6" fill="#ffd34e"/>
+        <text x="0" y="-30" text-anchor="middle" font-size="13" fill="rgba(255,255,255,.45)" font-weight="600" letter-spacing="1">生肖</text>
+        <text x="0" y="34" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.3)" letter-spacing="2">ZODIAC</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Year picker -->
+  <div id="picker">
+    <div id="pickerSheet">
+      <div id="pickerHead">
+        <button class="cancel" id="pickCancel">Cancel</button>
+        <h3>Pick a year</h3>
+        <button id="pickDone">Done</button>
+      </div>
+      <div id="drum"><div id="drumBand"></div></div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Zodiac model ----------
+  const ANIMALS = ["Rat","Ox","Tiger","Rabbit","Dragon","Snake","Horse","Goat","Monkey","Rooster","Dog","Pig"];
+  const ANIMAL_EMOJI = ["🐀","🐂","🐅","🐇","🐉","🐍","🐎","🐐","🐒","🐓","🐕","🐖"];
+  const ELEMENTS = ["Wood","Fire","Earth","Metal","Water"];
+  const ELEMENT_EMOJI = ["🌳","🔥","⛰️","⚙️","💧"];
+  const ELEMENT_COLOR = {Wood:"#3fae5a",Fire:"#e0483d",Earth:"#c9962f",Metal:"#9aa3ad",Water:"#3a7bd0"};
+
+  function mod(n,m){ return ((n%m)+m)%m; }
+  function animalIndex(year){ return mod(year-4,12); }
+  function elementSlot(year){ return mod(year-4,10); }
+  function elementName(year){ return ELEMENTS[Math.floor(elementSlot(year)/2)]; }
+
+  // ---------- Geometry helpers ----------
+  function polar(r,deg){ const a=deg*Math.PI/180; return [r*Math.cos(a), r*Math.sin(a)]; }
+  function wedge(a0,a1,ri,ro){
+    const [x0o,y0o]=polar(ro,a0), [x1o,y1o]=polar(ro,a1);
+    const [x1i,y1i]=polar(ri,a1), [x0i,y0i]=polar(ri,a0);
+    const large = (a1-a0)>180?1:0;
+    return `M${x0o.toFixed(2)} ${y0o.toFixed(2)} A${ro} ${ro} 0 ${large} 1 ${x1o.toFixed(2)} ${y1o.toFixed(2)} `
+         + `L${x1i.toFixed(2)} ${y1i.toFixed(2)} A${ri} ${ri} 0 ${large} 0 ${x0i.toFixed(2)} ${y0i.toFixed(2)} Z`;
+  }
+  const SVGNS="http://www.w3.org/2000/svg";
+  function el(tag,attrs){ const e=document.createElementNS(SVGNS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); return e; }
+
+  // ---------- Build the two rings ----------
+  // Outer = animals (12 x 30deg), inner = elements (10 x 36deg).
+  // Base placement: item i centred at (i*step - 90) so item 0 sits at 12 o'clock at zero rotation.
+  const animalGroup = document.getElementById("animalGroup");
+  const elementGroup = document.getElementById("elementGroup");
+  const A_RI=130, A_RO=192, A_MID=162;
+  const E_RI=72,  E_RO=128, E_MID=104;
+
+  // animals
+  for(let i=0;i<12;i++){
+    const c = i*30 - 90;            // centre angle
+    const a0=c-15, a1=c+15;
+    const tint = i%2 ? "#1c2236" : "#222a44";
+    animalGroup.appendChild(el("path",{d:wedge(a0,a1,A_RI,A_RO),fill:tint,class:"seg"}));
+    const [x,y]=polar(A_MID,c);
+    const t=el("text",{x:x.toFixed(2),y:y.toFixed(2),class:"glyph",transform:`rotate(${i*30} ${x.toFixed(2)} ${y.toFixed(2)})`});
+    t.textContent=ANIMAL_EMOJI[i];
+    animalGroup.appendChild(t);
+  }
+  // elements (10 cells, each element rendered in BOTH cells of its pair)
+  for(let j=0;j<10;j++){
+    const c = j*36 - 90;
+    const a0=c-18, a1=c+18;
+    const name = ELEMENTS[Math.floor(j/2)];
+    const col = ELEMENT_COLOR[name];
+    animalGroup; // noop
+    const seg = el("path",{d:wedge(a0,a1,E_RI,E_RO),fill:col,class:"seg"});
+    seg.setAttribute("fill-opacity","0.92");
+    elementGroup.appendChild(seg);
+    const [ex,ey]=polar(E_MID+6,c);
+    const g=el("text",{x:ex.toFixed(2),y:ey.toFixed(2),class:"elglyph",transform:`rotate(${j*36} ${ex.toFixed(2)} ${ey.toFixed(2)})`});
+    g.textContent=ELEMENT_EMOJI[Math.floor(j/2)];
+    elementGroup.appendChild(g);
+    const [lx,ly]=polar(E_MID-15,c);
+    const lab=el("text",{x:lx.toFixed(2),y:ly.toFixed(2),class:"ellabel",transform:`rotate(${j*36} ${lx.toFixed(2)} ${ly.toFixed(2)})`});
+    lab.textContent=name.toUpperCase();
+    elementGroup.appendChild(lab);
+  }
+
+  // ---------- State / animation ----------
+  let year = 2026;          // fractional while interacting
+  let velocity = 0;         // years per second
+  let phase = "idle";       // idle | drag | momentum | spring
+  let springTarget = 2026;
+
+  const animalRotation = y => -((y-4)*30);
+  const elementRotation = y => -((y-4)*36);
+
+  const roYear = document.getElementById("ro-year");
+  const roName = document.getElementById("ro-name");
+
+  function render(){
+    animalGroup.setAttribute("transform",`rotate(${animalRotation(year)})`);
+    elementGroup.setAttribute("transform",`rotate(${elementRotation(year)})`);
+    const shown = Math.round(year);
+    roYear.textContent = shown;
+    const a = ANIMALS[animalIndex(shown)];
+    const e = elementName(shown);
+    roName.innerHTML = `<span style="color:${ELEMENT_COLOR[e]}">${e}</span><span class="dot">·</span>${a}`;
+  }
+
+  // main loop
+  let lastT = performance.now();
+  function frame(now){
+    let dt = (now-lastT)/1000; lastT=now;
+    if(dt>0.05) dt=0.05;
+
+    if(phase==="momentum"){
+      year += velocity*dt;
+      velocity *= Math.exp(-2.0*dt);          // friction
+      if(Math.abs(velocity) < 0.6){
+        phase="spring"; springTarget = Math.round(year);
+      }
+    } else if(phase==="spring"){
+      const k=120, zeta=0.62, c=2*zeta*Math.sqrt(k);
+      const x = year - springTarget;
+      const acc = -k*x - c*velocity;
+      velocity += acc*dt;
+      year += velocity*dt;
+      if(Math.abs(year-springTarget)<0.0006 && Math.abs(velocity)<0.004){
+        year=springTarget; velocity=0; phase="idle";
+      }
+    }
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function goToYear(target){
+    springTarget = target;
+    velocity = 0;
+    phase = "spring";
+  }
+
+  // ---------- Rotational drag (Pointer Events) ----------
+  const wrap = document.getElementById("wheelWrap");
+  let dragging=false, cx=0, cy=0, prevAngle=0, vSmoothed=0, lastMoveT=0, pointerId=null;
+
+  function angleAt(clientX,clientY){
+    return Math.atan2(clientY-cy, clientX-cx) * 180/Math.PI;
+  }
+  function shortDelta(a,b){ // a - b wrapped to [-180,180]
+    let d=a-b; while(d>180)d-=360; while(d<-180)d+=360; return d;
+  }
+
+  wrap.addEventListener("pointerdown", e=>{
+    e.preventDefault();
+    const r = wrap.getBoundingClientRect();
+    cx = r.left + r.width/2; cy = r.top + r.height/2;
+    dragging=true; phase="drag"; pointerId=e.pointerId;
+    wrap.setPointerCapture(pointerId);
+    prevAngle = angleAt(e.clientX,e.clientY);
+    vSmoothed=0; lastMoveT=performance.now(); velocity=0;
+  });
+
+  wrap.addEventListener("pointermove", e=>{
+    if(!dragging) return;
+    e.preventDefault();
+    const now=performance.now();
+    const ang = angleAt(e.clientX,e.clientY);
+    const dAng = shortDelta(ang, prevAngle);     // clockwise finger sweep, deg
+    prevAngle = ang;
+    // 30deg of animal-ring sweep == 1 year. Wheel follows finger 1:1.
+    const dYear = -dAng/30;
+    year += dYear;
+    const dt = Math.max((now-lastMoveT)/1000, 1/240);
+    const instV = dYear/dt;                       // years/sec
+    vSmoothed = vSmoothed*0.7 + instV*0.3;
+    lastMoveT = now;
+    render();
+  });
+
+  function endDrag(e){
+    if(!dragging) return;
+    dragging=false;
+    try{ wrap.releasePointerCapture(pointerId); }catch(_){}
+    velocity = vSmoothed;
+    if(Math.abs(velocity) > 0.6){ phase="momentum"; }
+    else { phase="spring"; springTarget = Math.round(year); }
+  }
+  wrap.addEventListener("pointerup", endDrag);
+  wrap.addEventListener("pointercancel", endDrag);
+
+  // ---------- Year picker drum ----------
+  const Y_MIN=1900, Y_MAX=2100, ITEM=44;
+  const picker=document.getElementById("picker");
+  const drum=document.getElementById("drum");
+  const roEl=document.getElementById("readout");
+
+  // build drum items with spacer padding so first/last can centre
+  (function buildDrum(){
+    const pad = document.createElement("div");
+    pad.style.height = (220-ITEM)/2 + "px";
+    drum.appendChild(pad);
+    for(let y=Y_MIN;y<=Y_MAX;y++){
+      const d=document.createElement("div");
+      d.className="drumItem"; d.dataset.year=y;
+      const e=elementName(y), a=ANIMALS[animalIndex(y)];
+      d.innerHTML = `<span>${y}</span><span class="mini" style="color:${ELEMENT_COLOR[e]}">${e} ${a}</span>`;
+      d.addEventListener("click",()=>scrollToYear(y,true));
+      drum.appendChild(d);
+    }
+    const pad2=pad.cloneNode(); drum.appendChild(pad2);
+  })();
+
+  const items = [...drum.querySelectorAll(".drumItem")];
+  function yearAtScroll(){ return Y_MIN + Math.round(drum.scrollTop/ITEM); }
+  function scrollToYear(y,smooth){
+    drum.scrollTo({top:(y-Y_MIN)*ITEM, behavior: smooth?"smooth":"auto"});
+  }
+  let selY = 2026;
+  function updateDrumSel(){
+    const y = yearAtScroll();
+    if(y!==selY){ selY=y; }
+    items.forEach(it=> it.classList.toggle("sel", +it.dataset.year===y));
+  }
+  drum.addEventListener("scroll", ()=>{ updateDrumSel(); });
+
+  roEl.addEventListener("click", ()=>{
+    selY = Math.round(year);
+    picker.classList.add("open");
+    items.forEach(it=> it.classList.toggle("sel", +it.dataset.year===selY));
+    requestAnimationFrame(()=> scrollToYear(selY,false));
+  });
+  document.getElementById("pickCancel").addEventListener("click", ()=> picker.classList.remove("open"));
+  document.getElementById("pickDone").addEventListener("click", ()=>{
+    picker.classList.remove("open");
+    goToYear(yearAtScroll());
+  });
+  picker.addEventListener("click", e=>{ if(e.target===picker) picker.classList.remove("open"); });
+
+  // ---------- go ----------
+  render();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
